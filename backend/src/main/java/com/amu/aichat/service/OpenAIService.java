@@ -40,7 +40,7 @@ public class OpenAIService {
     }
 
     /**
-     * Streams responses from OpenAI chat completion endpoint.
+     * Streams responses from Gemini API or OpenAI API based on configuration.
      *
      * @param history Prior conversation messages for context
      * @param currentPrompt The current user prompt
@@ -51,10 +51,159 @@ public class OpenAIService {
     public String streamChatCompletion(List<ChatMessage> history, String currentPrompt, Tone tone, Consumer<String> chunkConsumer) {
         if (!openAIProperties.hasValidKey()) {
             throw new OpenAIConfigurationException(
-                    "OpenAI API key is missing or not configured. Please set the OPENAI_API_KEY environment variable or define 'openai.api.key' in backend application.properties."
+                    "Gemini API key is missing or not configured. Please set the GEMINI_API_KEY environment variable or configure it via the Settings modal in the UI."
             );
         }
 
+        if ("gemini".equalsIgnoreCase(openAIProperties.getProvider()) || openAIProperties.getKey().trim().startsWith("AIzaSy")) {
+            return streamGeminiCompletion(history, currentPrompt, tone, chunkConsumer);
+        } else {
+            return streamOpenAiCompletion(history, currentPrompt, tone, chunkConsumer);
+        }
+    }
+
+    /**
+     * Native Google Gemini API streaming with Server-Sent Events (alt=sse).
+     */
+    private String streamGeminiCompletion(List<ChatMessage> history, String currentPrompt, Tone tone, Consumer<String> chunkConsumer) {
+        try {
+            String model = openAIProperties.getModel();
+            if (model == null || model.startsWith("gpt-")) {
+                model = "gemini-1.5-flash";
+            }
+
+            // Gemini streaming URL: https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse&key={API_KEY}
+            String geminiUrl = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":streamGenerateContent?alt=sse&key=" + openAIProperties.getKey().trim();
+
+            Map<String, Object> requestPayload = new HashMap<>();
+
+            // 1. System Instruction with Tone
+            Map<String, Object> systemInstruction = new HashMap<>();
+            List<Map<String, String>> sysParts = new ArrayList<>();
+            Map<String, String> sysPart = new HashMap<>();
+            sysPart.put("text", tone.getSystemPromptModifier());
+            sysParts.add(sysPart);
+            systemInstruction.put("parts", sysParts);
+            requestPayload.put("system_instruction", systemInstruction);
+
+            // 2. Chat Contents (user and model turns)
+            List<Map<String, Object>> contents = new ArrayList<>();
+
+            if (history != null && !history.isEmpty()) {
+                int startIdx = Math.max(0, history.size() - 10);
+                for (int i = startIdx; i < history.size(); i++) {
+                    ChatMessage msg = history.get(i);
+                    String geminiRole = "assistant".equalsIgnoreCase(msg.getRole()) ? "model" : "user";
+                    Map<String, Object> turn = new HashMap<>();
+                    turn.put("role", geminiRole);
+                    List<Map<String, String>> parts = new ArrayList<>();
+                    Map<String, String> p = new HashMap<>();
+                    p.put("text", msg.getContent());
+                    parts.add(p);
+                    turn.put("parts", parts);
+                    contents.add(turn);
+                }
+            }
+
+            // Current prompt turn (if not already appended in history)
+            boolean alreadyPresent = false;
+            if (!contents.isEmpty()) {
+                Map<String, Object> lastTurn = contents.get(contents.size() - 1);
+                if ("user".equals(lastTurn.get("role"))) {
+                    List<?> parts = (List<?>) lastTurn.get("parts");
+                    if (parts != null && !parts.isEmpty()) {
+                        Map<?, ?> firstPart = (Map<?, ?>) parts.get(0);
+                        if (currentPrompt.equals(firstPart.get("text"))) {
+                            alreadyPresent = true;
+                        }
+                    }
+                }
+            }
+
+            if (!alreadyPresent) {
+                Map<String, Object> userTurn = new HashMap<>();
+                userTurn.put("role", "user");
+                List<Map<String, String>> parts = new ArrayList<>();
+                Map<String, String> p = new HashMap<>();
+                p.put("text", currentPrompt);
+                parts.add(p);
+                userTurn.put("parts", parts);
+                contents.add(userTurn);
+            }
+
+            requestPayload.put("contents", contents);
+
+            String requestJson = objectMapper.writeValueAsString(requestPayload);
+
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(geminiUrl))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(requestJson, StandardCharsets.UTF_8))
+                    .timeout(Duration.ofSeconds(60))
+                    .build();
+
+            HttpResponse<InputStream> response = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
+
+            int statusCode = response.statusCode();
+            if (statusCode != 200) {
+                try (BufferedReader errorReader = new BufferedReader(new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
+                    StringBuilder errorBody = new StringBuilder();
+                    String line;
+                    while ((line = errorReader.readLine()) != null) {
+                        errorBody.append(line);
+                    }
+                    log.error("Gemini API error HTTP {}: {}", statusCode, errorBody);
+                    throw new RuntimeException("Gemini API Error (HTTP " + statusCode + "): " + errorBody);
+                }
+            }
+
+            StringBuilder fullResponse = new StringBuilder();
+
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    line = line.trim();
+                    if (line.isEmpty() || line.startsWith(":")) {
+                        continue;
+                    }
+                    if (line.startsWith("data: ")) {
+                        String data = line.substring(6).trim();
+                        try {
+                            JsonNode rootNode = objectMapper.readTree(data);
+                            JsonNode candidates = rootNode.path("candidates");
+                            if (candidates.isArray() && !candidates.isEmpty()) {
+                                JsonNode parts = candidates.get(0).path("content").path("parts");
+                                if (parts.isArray()) {
+                                    for (JsonNode part : parts) {
+                                        if (part.has("text")) {
+                                            String chunk = part.get("text").asText("");
+                                            if (!chunk.isEmpty()) {
+                                                fullResponse.append(chunk);
+                                                chunkConsumer.accept(chunk);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } catch (Exception e) {
+                            log.warn("Failed to parse Gemini chunk: {}", data, e);
+                        }
+                    }
+                }
+            }
+
+            return fullResponse.toString();
+
+        } catch (Exception e) {
+            log.error("Exception during Gemini streaming", e);
+            throw new RuntimeException("Error communicating with Gemini API: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Standard OpenAI streaming implementation.
+     */
+    private String streamOpenAiCompletion(List<ChatMessage> history, String currentPrompt, Tone tone, Consumer<String> chunkConsumer) {
         try {
             List<Map<String, String>> messages = new ArrayList<>();
 
@@ -64,7 +213,7 @@ public class OpenAIService {
             systemMessage.put("content", tone.getSystemPromptModifier());
             messages.add(systemMessage);
 
-            // 2. Conversation context history (up to last 10 messages for context)
+            // 2. Conversation context history
             if (history != null && !history.isEmpty()) {
                 int startIdx = Math.max(0, history.size() - 10);
                 for (int i = startIdx; i < history.size(); i++) {
@@ -76,7 +225,7 @@ public class OpenAIService {
                 }
             }
 
-            // 3. Current User Message (if not already the last history item)
+            // 3. Current User Message
             if (currentPrompt != null && !currentPrompt.trim().isEmpty()) {
                 boolean alreadyInHistory = history != null && !history.isEmpty()
                         && history.get(history.size() - 1).getContent().equals(currentPrompt);
@@ -147,7 +296,7 @@ public class OpenAIService {
                                 }
                             }
                         } catch (Exception e) {
-                            log.warn("Failed to parse OpenAI stream chunk: {}", data, e);
+                            log.warn("Failed to parse stream chunk: {}", data, e);
                         }
                     }
                 }
@@ -155,11 +304,9 @@ public class OpenAIService {
 
             return fullResponse.toString();
 
-        } catch (OpenAIConfigurationException e) {
-            throw e;
         } catch (Exception e) {
             log.error("Exception during OpenAI streaming", e);
-            throw new RuntimeException("Error communicating with OpenAI: " + e.getMessage(), e);
+            throw new RuntimeException("Error communicating with AI API: " + e.getMessage(), e);
         }
     }
 }

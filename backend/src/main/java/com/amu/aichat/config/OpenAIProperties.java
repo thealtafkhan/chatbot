@@ -16,20 +16,73 @@ public class OpenAIProperties {
 
     private static final Logger log = LoggerFactory.getLogger(OpenAIProperties.class);
 
+    private String provider = "gemini"; // "gemini" or "openai"
     private String key;
-    private String model = "gpt-4o-mini";
-    private String url = "https://api.openai.com/v1/chat/completions";
+    private String model = "gemini-1.5-flash";
+    private String url = "https://generativelanguage.googleapis.com/v1beta/models";
 
     @PostConstruct
     public void init() {
-        // Fallback: Check .env file in root or backend directory if not provided via environment or properties
+        // 1. Check system environment variables for GEMINI_API_KEY or GOOGLE_API_KEY
+        String envGemini = System.getenv("GEMINI_API_KEY");
+        if (envGemini == null || envGemini.trim().isEmpty()) {
+            envGemini = System.getenv("GOOGLE_API_KEY");
+        }
+        if (envGemini != null && !envGemini.trim().isEmpty()) {
+            this.key = envGemini.trim();
+            this.provider = "gemini";
+            this.model = "gemini-1.5-flash";
+            this.url = "https://generativelanguage.googleapis.com/v1beta/models";
+            log.info("Initialized GEMINI_API_KEY from environment");
+        }
+
+        // 2. Check OpenAI key fallback from environment
+        if (key == null || key.trim().isEmpty()) {
+            String envOpenai = System.getenv("OPENAI_API_KEY");
+            if (envOpenai != null && !envOpenai.trim().isEmpty()) {
+                this.key = envOpenai.trim();
+                this.provider = "openai";
+                this.model = "gpt-4o-mini";
+                this.url = "https://api.openai.com/v1/chat/completions";
+                log.info("Initialized OPENAI_API_KEY from environment");
+            }
+        }
+
+        // 3. Fallback: Check .env file
         if (key == null || key.trim().isEmpty()) {
             loadFromDotEnv();
         }
+
+        // 4. Auto-detect provider from key format
+        autoDetectProvider();
+
         if (hasValidKey()) {
-            log.info("OpenAI API key configured successfully (Masked: {})", getMaskedKey());
+            log.info("AI Provider [{}] configured successfully (Model: {}, Masked Key: {})",
+                    provider, model, getMaskedKey());
         } else {
-            log.warn("OpenAI API key is NOT configured. Provide OPENAI_API_KEY environment variable or configure via UI/properties.");
+            log.warn("Gemini / OpenAI API key is NOT configured. Provide GEMINI_API_KEY environment variable or configure via UI/properties.");
+        }
+    }
+
+    private void autoDetectProvider() {
+        if (key == null || key.trim().isEmpty()) return;
+        String trimmed = key.trim();
+        if (trimmed.startsWith("AIzaSy")) {
+            this.provider = "gemini";
+            if (this.model.startsWith("gpt-")) {
+                this.model = "gemini-1.5-flash";
+            }
+            if (!this.url.contains("googleapis.com")) {
+                this.url = "https://generativelanguage.googleapis.com/v1beta/models";
+            }
+        } else if (trimmed.startsWith("sk-")) {
+            this.provider = "openai";
+            if (this.model.startsWith("gemini-")) {
+                this.model = "gpt-4o-mini";
+            }
+            if (this.url.contains("googleapis.com")) {
+                this.url = "https://api.openai.com/v1/chat/completions";
+            }
         }
     }
 
@@ -41,25 +94,42 @@ public class OpenAIProperties {
                 try (FileInputStream fis = new FileInputStream(envFile)) {
                     Properties props = new Properties();
                     props.load(fis);
-                    String envKey = props.getProperty("OPENAI_API_KEY");
-                    if (envKey != null && !envKey.trim().isEmpty()) {
-                        this.key = envKey.trim();
+
+                    String geminiKey = props.getProperty("GEMINI_API_KEY");
+                    if (geminiKey == null || geminiKey.trim().isEmpty()) {
+                        geminiKey = props.getProperty("GOOGLE_API_KEY");
+                    }
+                    if (geminiKey != null && !geminiKey.trim().isEmpty()) {
+                        this.key = geminiKey.trim();
+                        this.provider = "gemini";
+                        this.model = props.getProperty("GEMINI_API_MODEL", "gemini-1.5-flash");
+                        this.url = "https://generativelanguage.googleapis.com/v1beta/models";
+                        log.info("Loaded GEMINI_API_KEY from {}", envFile.getAbsolutePath());
+                        return;
+                    }
+
+                    String openaiKey = props.getProperty("OPENAI_API_KEY");
+                    if (openaiKey != null && !openaiKey.trim().isEmpty()) {
+                        this.key = openaiKey.trim();
+                        this.provider = "openai";
+                        this.model = props.getProperty("OPENAI_API_MODEL", "gpt-4o-mini");
+                        this.url = props.getProperty("OPENAI_API_URL", "https://api.openai.com/v1/chat/completions");
                         log.info("Loaded OPENAI_API_KEY from {}", envFile.getAbsolutePath());
+                        return;
                     }
-                    String envModel = props.getProperty("OPENAI_API_MODEL");
-                    if (envModel != null && !envModel.trim().isEmpty()) {
-                        this.model = envModel.trim();
-                    }
-                    String envUrl = props.getProperty("OPENAI_API_URL");
-                    if (envUrl != null && !envUrl.trim().isEmpty()) {
-                        this.url = envUrl.trim();
-                    }
-                    return;
                 } catch (Exception e) {
                     log.warn("Could not read {}: {}", path, e.getMessage());
                 }
             }
         }
+    }
+
+    public String getProvider() {
+        return provider;
+    }
+
+    public void setProvider(String provider) {
+        this.provider = provider;
     }
 
     public String getKey() {
@@ -68,6 +138,7 @@ public class OpenAIProperties {
 
     public void setKey(String key) {
         this.key = key;
+        autoDetectProvider();
     }
 
     public String getModel() {
@@ -87,13 +158,13 @@ public class OpenAIProperties {
     }
 
     public boolean hasValidKey() {
-        return key != null && !key.trim().isEmpty() && !key.trim().equals("YOUR_OPENAI_API_KEY");
+        return key != null && !key.trim().isEmpty() && !key.trim().equals("YOUR_API_KEY");
     }
 
     public String getMaskedKey() {
         if (!hasValidKey()) return "";
         String trimmed = key.trim();
-        if (trimmed.length() <= 8) return "sk-...****";
-        return trimmed.substring(0, 3) + "..." + trimmed.substring(trimmed.length() - 4);
+        if (trimmed.length() <= 8) return "****";
+        return trimmed.substring(0, 4) + "..." + trimmed.substring(trimmed.length() - 4);
     }
 }

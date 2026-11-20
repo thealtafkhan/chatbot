@@ -24,6 +24,7 @@ public class ConfigController {
     public ResponseEntity<Map<String, Object>> getConfigStatus() {
         Map<String, Object> status = new HashMap<>();
         status.put("configured", openAIProperties.hasValidKey());
+        status.put("provider", openAIProperties.getProvider());
         status.put("maskedKey", openAIProperties.getMaskedKey());
         status.put("model", openAIProperties.getModel());
         status.put("url", openAIProperties.getUrl());
@@ -39,11 +40,15 @@ public class ConfigController {
             return ResponseEntity.badRequest().body(err);
         }
 
+        String provider = request.getOrDefault("provider", "gemini");
+        openAIProperties.setProvider(provider);
         openAIProperties.setKey(newKey.trim());
 
         String newModel = request.get("model");
         if (newModel != null && !newModel.trim().isEmpty()) {
             openAIProperties.setModel(newModel.trim());
+        } else {
+            openAIProperties.setModel("gemini".equalsIgnoreCase(provider) ? "gemini-1.5-flash" : "gpt-4o-mini");
         }
 
         String newUrl = request.get("url");
@@ -54,19 +59,28 @@ public class ConfigController {
         // Persist to .env safely (ignored in .gitignore)
         try {
             File envFile = new File(".env");
-            String content = "OPENAI_API_KEY=" + newKey.trim() + "\n"
-                    + "OPENAI_API_MODEL=" + openAIProperties.getModel() + "\n"
-                    + "OPENAI_API_URL=" + openAIProperties.getUrl() + "\n";
+            StringBuilder sb = new StringBuilder();
+            if ("gemini".equalsIgnoreCase(openAIProperties.getProvider())) {
+                sb.append("GEMINI_API_KEY=").append(newKey.trim()).append("\n");
+                sb.append("GEMINI_API_MODEL=").append(openAIProperties.getModel()).append("\n");
+                sb.append("AI_PROVIDER=gemini\n");
+            } else {
+                sb.append("OPENAI_API_KEY=").append(newKey.trim()).append("\n");
+                sb.append("OPENAI_API_MODEL=").append(openAIProperties.getModel()).append("\n");
+                sb.append("OPENAI_API_URL=").append(openAIProperties.getUrl()).append("\n");
+                sb.append("AI_PROVIDER=openai\n");
+            }
             try (FileOutputStream fos = new FileOutputStream(envFile)) {
-                fos.write(content.getBytes(StandardCharsets.UTF_8));
+                fos.write(sb.toString().getBytes(StandardCharsets.UTF_8));
             }
         } catch (Exception e) {
-            // Memory update still successful even if disk write fails
+            // In-memory update still active
         }
 
         Map<String, Object> resp = new HashMap<>();
         resp.put("success", true);
-        resp.put("message", "API key configured successfully");
+        resp.put("message", "API key configured successfully for " + openAIProperties.getProvider());
+        resp.put("provider", openAIProperties.getProvider());
         resp.put("maskedKey", openAIProperties.getMaskedKey());
         resp.put("model", openAIProperties.getModel());
         return ResponseEntity.ok(resp);

@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { X, Key, Check, AlertCircle, Sparkles, ExternalLink } from 'lucide-react';
+import { X, Key, Check, AlertCircle, Sparkles, ExternalLink, Bot } from 'lucide-react';
 
 export default function SettingsModal({ isOpen, onClose, onKeySaved }) {
+  const [provider, setProvider] = useState('gemini'); // 'gemini' | 'openai'
   const [apiKey, setApiKey] = useState('');
-  const [model, setModel] = useState('gpt-4o-mini');
-  const [url, setUrl] = useState('https://api.openai.com/v1/chat/completions');
+  const [model, setModel] = useState('gemini-1.5-flash');
   const [isConfigured, setIsConfigured] = useState(false);
   const [maskedKey, setMaskedKey] = useState('');
   const [loading, setLoading] = useState(false);
@@ -23,11 +23,24 @@ export default function SettingsModal({ isOpen, onClose, onKeySaved }) {
         const data = await res.json();
         setIsConfigured(data.configured);
         setMaskedKey(data.maskedKey || '');
-        if (data.model) setModel(data.model);
-        if (data.url) setUrl(data.url);
+        if (data.provider) {
+          setProvider(data.provider);
+        }
+        if (data.model) {
+          setModel(data.model);
+        }
       }
     } catch (err) {
       console.error('Failed to fetch config status', err);
+    }
+  };
+
+  const handleProviderChange = (newProvider) => {
+    setProvider(newProvider);
+    if (newProvider === 'gemini') {
+      setModel('gemini-1.5-flash');
+    } else {
+      setModel('gpt-4o-mini');
     }
   };
 
@@ -46,9 +59,9 @@ export default function SettingsModal({ isOpen, onClose, onKeySaved }) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          provider,
           apiKey: apiKey.trim(),
           model: model.trim(),
-          url: url.trim(),
         }),
       });
 
@@ -57,7 +70,10 @@ export default function SettingsModal({ isOpen, onClose, onKeySaved }) {
         throw new Error(data.error || 'Failed to save configuration');
       }
 
-      setFeedback({ type: 'success', message: 'API key configured and saved!' });
+      setFeedback({
+        type: 'success',
+        message: `${provider === 'gemini' ? 'Google Gemini' : 'OpenAI'} API key configured and connected!`,
+      });
       setIsConfigured(true);
       setMaskedKey(data.maskedKey);
       setApiKey('');
@@ -76,20 +92,20 @@ export default function SettingsModal({ isOpen, onClose, onKeySaved }) {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200">
       <div className="w-full max-w-md rounded-2xl bg-[#0f141c] border border-slate-700/80 shadow-2xl p-6 text-slate-100">
         {/* Header */}
         <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-800">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-sky-500 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-sky-500/20">
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-sky-500 via-indigo-600 to-purple-600 flex items-center justify-center text-white shadow-md shadow-sky-500/20">
               <Key size={16} />
             </div>
             <div>
               <h3 className="text-sm font-bold text-slate-100 leading-none">
-                OpenAI API Key Configuration
+                AI Provider &amp; API Key
               </h3>
               <span className="text-[11px] text-slate-400">
-                Environment &amp; Model Settings
+                Gemini &amp; OpenAI Integration
               </span>
             </div>
           </div>
@@ -104,33 +120,80 @@ export default function SettingsModal({ isOpen, onClose, onKeySaved }) {
 
         {/* Current status */}
         <div className="mb-4 p-3 rounded-xl bg-slate-900/80 border border-slate-800/80 flex items-center justify-between text-xs">
-          <span className="text-slate-400">Current Status:</span>
+          <span className="text-slate-400">Active Connection:</span>
           {isConfigured ? (
             <span className="flex items-center gap-1.5 text-emerald-400 font-medium">
-              <Check size={14} /> Configured ({maskedKey})
+              <Check size={14} /> Connected ({maskedKey})
             </span>
           ) : (
             <span className="flex items-center gap-1.5 text-amber-400 font-medium">
-              <AlertCircle size={14} /> Not Configured
+              <AlertCircle size={14} /> Key Not Configured
             </span>
           )}
+        </div>
+
+        {/* Provider Toggle */}
+        <div className="mb-4">
+          <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+            Select AI Provider
+          </label>
+          <div className="grid grid-cols-2 gap-2 p-1 bg-slate-900/90 rounded-xl border border-slate-800">
+            <button
+              type="button"
+              onClick={() => handleProviderChange('gemini')}
+              className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-semibold cursor-pointer transition-all ${
+                provider === 'gemini'
+                  ? 'bg-gradient-to-r from-sky-600 to-indigo-600 text-white shadow-md'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Sparkles size={14} />
+              <span>Google Gemini</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleProviderChange('openai')}
+              className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-semibold cursor-pointer transition-all ${
+                provider === 'openai'
+                  ? 'bg-gradient-to-r from-purple-600 to-pink-600 text-white shadow-md'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Bot size={14} />
+              <span>OpenAI</span>
+            </button>
+          </div>
         </div>
 
         {/* Form */}
         <form onSubmit={handleSave} className="space-y-3.5">
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1">
-              OpenAI API Key <span className="text-rose-400">*</span>
-            </label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-xs font-semibold text-slate-300">
+                {provider === 'gemini' ? 'Gemini API Key' : 'OpenAI API Key'}{' '}
+                <span className="text-rose-400">*</span>
+              </label>
+              {provider === 'gemini' && (
+                <a
+                  href="https://aistudio.google.com/app/apikey"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center gap-1 text-[11px] text-sky-400 hover:underline"
+                >
+                  <span>Get free Gemini key</span>
+                  <ExternalLink size={10} />
+                </a>
+              )}
+            </div>
             <input
               type="password"
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
-              placeholder="sk-proj-... or sk-..."
+              placeholder={provider === 'gemini' ? 'AIzaSy...' : 'sk-...'}
               className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-sky-500 focus:ring-1 focus:ring-sky-500 outline-none text-xs text-slate-100 placeholder-slate-500 font-mono"
             />
             <p className="text-[11px] text-slate-500 mt-1">
-              Your key is kept securely on the backend in environment variables and never leaked.
+              Key is stored securely on the backend environment and never exposed to client browsers.
             </p>
           </div>
 
@@ -143,23 +206,20 @@ export default function SettingsModal({ isOpen, onClose, onKeySaved }) {
               onChange={(e) => setModel(e.target.value)}
               className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-200 outline-none cursor-pointer"
             >
-              <option value="gpt-4o-mini">gpt-4o-mini (Recommended - Fast &amp; Affordable)</option>
-              <option value="gpt-4o">gpt-4o (Most capable multimodal)</option>
-              <option value="gpt-3.5-turbo">gpt-3.5-turbo (Legacy fast)</option>
+              {provider === 'gemini' ? (
+                <>
+                  <option value="gemini-1.5-flash">gemini-1.5-flash (Fastest &amp; High Rate Limits)</option>
+                  <option value="gemini-2.0-flash">gemini-2.0-flash (Latest Generation)</option>
+                  <option value="gemini-1.5-pro">gemini-1.5-pro (Most Capable)</option>
+                </>
+              ) : (
+                <>
+                  <option value="gpt-4o-mini">gpt-4o-mini (Fast &amp; Efficient)</option>
+                  <option value="gpt-4o">gpt-4o (High Intelligence)</option>
+                  <option value="gpt-3.5-turbo">gpt-3.5-turbo (Standard)</option>
+                </>
+              )}
             </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1">
-              API Base URL (Optional)
-            </label>
-            <input
-              type="text"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder="https://api.openai.com/v1/chat/completions"
-              className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-200 outline-none font-mono text-[11.5px]"
-            />
           </div>
 
           {feedback && (
@@ -191,9 +251,9 @@ export default function SettingsModal({ isOpen, onClose, onKeySaved }) {
             <button
               type="submit"
               disabled={loading || !apiKey.trim()}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-medium text-xs shadow-md shadow-sky-500/20 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition-all"
+              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-sky-500 via-indigo-600 to-purple-600 hover:brightness-110 text-white font-medium text-xs shadow-md shadow-sky-500/20 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition-all"
             >
-              {loading ? 'Saving...' : 'Save & Connect'}
+              {loading ? 'Connecting...' : 'Save & Connect'}
             </button>
           </div>
         </form>

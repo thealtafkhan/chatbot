@@ -8,6 +8,7 @@ import {
   Bot,
   Clock,
   Sparkles,
+  Settings,
 } from 'lucide-react';
 
 export default function Sidebar({
@@ -18,6 +19,7 @@ export default function Sidebar({
   onDeleteConversation,
   isOpen,
   onToggleOpen,
+  onOpenSettings,
 }) {
   const formatTime = (isoString) => {
     if (!isoString) return '';
@@ -161,17 +163,34 @@ export default function Sidebar({
       </div>
 
       {/* Footer Info */}
-      {isOpen && (
-        <div className="p-3 border-t border-slate-800/80 text-[11px] text-slate-500 flex items-center justify-between">
-          <div className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>PostgreSQL Active</span>
-          </div>
-          <span className="text-[10px] bg-slate-800 px-1.5 py-0.5 rounded text-slate-400">
-            v1.0.0
-          </span>
-        </div>
-      )}
+      <div className="p-3 border-t border-slate-800/80 text-[11px] text-slate-500 flex items-center justify-between">
+        {isOpen ? (
+          <>
+            <div className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span>PostgreSQL Active</span>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              title="Open API Key Settings"
+              className="flex items-center gap-1 p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              <Settings size={13} />
+              <span>Settings</span>
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            title="Open API Key Settings"
+            className="mx-auto p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+          >
+            <Settings size={16} />
+          </button>
+        )}
+      </div>
     </aside>
   );
 }

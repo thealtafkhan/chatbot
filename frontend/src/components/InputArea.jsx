@@ -11,6 +11,7 @@ export default function InputArea({
   onSelectTone,
   errorMessage,
   onDismissError,
+  onOpenSettings,
 }) {
   const textareaRef = useRef(null);
 
@@ -31,23 +32,37 @@ export default function InputArea({
     }
   };
 
+  const isApiKeyError = errorMessage && errorMessage.toLowerCase().includes('api key');
+
   return (
     <div className="w-full max-w-4xl mx-auto px-4 pb-4 pt-2">
       {/* Error banner if present */}
       {errorMessage && (
-        <div className="mb-3 px-4 py-2.5 rounded-xl bg-rose-950/80 border border-rose-800 text-rose-200 text-xs flex items-center justify-between shadow-lg animate-in fade-in slide-in-from-bottom-2">
-          <div className="flex items-center gap-2">
+        <div className="mb-3 px-4 py-2.5 rounded-xl bg-rose-950/90 border border-rose-800 text-rose-200 text-xs flex flex-wrap items-center justify-between gap-2 shadow-lg animate-in fade-in slide-in-from-bottom-2">
+          <div className="flex items-center gap-2 flex-1 min-w-0">
             <AlertCircle size={15} className="text-rose-400 flex-shrink-0" />
-            <span className="font-medium">{errorMessage}</span>
+            <span className="font-medium break-words">{errorMessage}</span>
           </div>
-          {onDismissError && (
-            <button
-              onClick={onDismissError}
-              className="text-rose-400 hover:text-rose-200 text-xs ml-3 font-semibold cursor-pointer underline"
-            >
-              Dismiss
-            </button>
-          )}
+          <div className="flex items-center gap-2 flex-shrink-0">
+            {isApiKeyError && onOpenSettings && (
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                className="px-2.5 py-1 rounded-lg bg-rose-800/80 hover:bg-rose-700 text-white font-semibold text-xs cursor-pointer shadow-sm transition-colors"
+              >
+                Configure Key
+              </button>
+            )}
+            {onDismissError && (
+              <button
+                type="button"
+                onClick={onDismissError}
+                className="text-rose-400 hover:text-rose-200 text-xs font-semibold cursor-pointer underline ml-1"
+              >
+                Dismiss
+              </button>
+            )}
+          </div>
         </div>
       )}
 

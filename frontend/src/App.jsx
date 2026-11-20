@@ -3,6 +3,7 @@ import Sidebar from './components/Sidebar';
 import MessageItem from './components/MessageItem';
 import InputArea from './components/InputArea';
 import EmptyState from './components/EmptyState';
+import SettingsModal from './components/SettingsModal';
 import {
   getConversations,
   getConversation,
@@ -20,6 +21,7 @@ export default function App() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const messagesEndRef = useRef(null);
 
   // Auto-scroll to bottom of conversation
@@ -121,6 +123,19 @@ export default function App() {
     setIsGenerating(true);
 
     const convId = targetConv.id;
+    const isFirstPrompt = !targetConv.messages || targetConv.messages.length === 0 || targetConv.title === 'New Chat';
+    const computedTitle = isFirstPrompt
+      ? (prompt.length > 35 ? prompt.substring(0, 32) + '...' : prompt)
+      : targetConv.title;
+
+    // Immediately update title in sidebar & active conversation optimistically
+    if (isFirstPrompt) {
+      setConversations((prev) =>
+        prev.map((c) => (c.id === convId ? { ...c, title: computedTitle, updatedAt: new Date().toISOString() } : c))
+      );
+      setActiveConversation((prev) => (prev ? { ...prev, title: computedTitle } : prev));
+    }
+
     const userMsg = {
       id: 'temp-user-' + Date.now(),
       role: 'user',
@@ -176,7 +191,7 @@ export default function App() {
           return { ...prev, messages: updated };
         });
 
-        // Refresh conversation history to update title & timestamp
+        // Refresh conversation history to sync titles & timestamps
         getConversations()
           .then((list) => setConversations(list))
           .catch((e) => console.error(e));
@@ -196,6 +211,11 @@ export default function App() {
           }
           return { ...prev, messages: updated };
         });
+
+        // Even on error, sync conversation list so titles and messages are refreshed
+        getConversations()
+          .then((list) => setConversations(list))
+          .catch((e) => console.error(e));
       }
     );
   };
@@ -269,6 +289,15 @@ export default function App() {
 
   return (
     <div className="flex h-screen w-screen bg-[#0d1117] text-slate-100 font-sans overflow-hidden">
+      {/* Settings Modal */}
+      <SettingsModal
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        onKeySaved={() => {
+          setErrorMessage('');
+        }}
+      />
+
       {/* Conversation Sidebar */}
       <Sidebar
         conversations={conversations}
@@ -278,6 +307,7 @@ export default function App() {
         onDeleteConversation={handleDeleteConversation}
         isOpen={sidebarOpen}
         onToggleOpen={() => setSidebarOpen((prev) => !prev)}
+        onOpenSettings={() => setIsSettingsOpen(true)}
       />
 
       {/* Main Chat Area */}
@@ -317,6 +347,7 @@ export default function App() {
           onSelectTone={setSelectedTone}
           errorMessage={errorMessage}
           onDismissError={() => setErrorMessage('')}
+          onOpenSettings={() => setIsSettingsOpen(true)}
         />
       </main>
     </div>

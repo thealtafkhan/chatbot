@@ -18,7 +18,7 @@ public class OpenAIProperties {
 
     private String provider = "gemini"; // "gemini" or "openai"
     private String key;
-    private String model = "gemini-1.5-flash";
+    private String model = "gemini-3.5-flash-lite";
     private String url = "https://generativelanguage.googleapis.com/v1beta/models";
 
     @PostConstruct
@@ -31,7 +31,7 @@ public class OpenAIProperties {
         if (envGemini != null && !envGemini.trim().isEmpty()) {
             this.key = envGemini.trim();
             this.provider = "gemini";
-            this.model = "gemini-1.5-flash";
+            this.model = "gemini-3.5-flash-lite";
             this.url = "https://generativelanguage.googleapis.com/v1beta/models";
             log.info("Initialized GEMINI_API_KEY from environment");
         }
@@ -69,8 +69,8 @@ public class OpenAIProperties {
         String trimmed = key.trim();
         if (trimmed.startsWith("AIzaSy")) {
             this.provider = "gemini";
-            if (this.model.startsWith("gpt-")) {
-                this.model = "gemini-1.5-flash";
+            if (this.model.startsWith("gpt-") || this.model.contains("1.5") || this.model.contains("2.0") || this.model.contains("2.5")) {
+                this.model = "gemini-3.5-flash-lite";
             }
             if (!this.url.contains("googleapis.com")) {
                 this.url = "https://generativelanguage.googleapis.com/v1beta/models";
@@ -102,7 +102,11 @@ public class OpenAIProperties {
                     if (geminiKey != null && !geminiKey.trim().isEmpty()) {
                         this.key = geminiKey.trim();
                         this.provider = "gemini";
-                        this.model = props.getProperty("GEMINI_API_MODEL", "gemini-1.5-flash");
+                        String m = props.getProperty("GEMINI_API_MODEL", "gemini-3.5-flash-lite");
+                        if (m.contains("1.5") || m.contains("2.0") || m.contains("2.5") || m.startsWith("gpt-")) {
+                            m = "gemini-3.5-flash-lite";
+                        }
+                        this.model = m;
                         this.url = "https://generativelanguage.googleapis.com/v1beta/models";
                         log.info("Loaded GEMINI_API_KEY from {}", envFile.getAbsolutePath());
                         return;

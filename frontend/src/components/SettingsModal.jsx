@@ -4,7 +4,7 @@ import { X, Key, Check, AlertCircle, Sparkles, ExternalLink, Bot } from 'lucide-
 export default function SettingsModal({ isOpen, onClose, onKeySaved }) {
   const [provider, setProvider] = useState('gemini'); // 'gemini' | 'openai'
   const [apiKey, setApiKey] = useState('');
-  const [model, setModel] = useState('gemini-1.5-flash');
+  const [model, setModel] = useState('gemini-3.5-flash-lite');
   const [isConfigured, setIsConfigured] = useState(false);
   const [maskedKey, setMaskedKey] = useState('');
   const [loading, setLoading] = useState(false);
@@ -27,7 +27,9 @@ export default function SettingsModal({ isOpen, onClose, onKeySaved }) {
           setProvider(data.provider);
         }
         if (data.model) {
-          setModel(data.model);
+          let m = data.model;
+          if (m.includes('1.5') || m.includes('2.0') || m.includes('2.5')) m = 'gemini-3.5-flash-lite';
+          setModel(m);
         }
       }
     } catch (err) {
@@ -38,7 +40,7 @@ export default function SettingsModal({ isOpen, onClose, onKeySaved }) {
   const handleProviderChange = (newProvider) => {
     setProvider(newProvider);
     if (newProvider === 'gemini') {
-      setModel('gemini-1.5-flash');
+      setModel('gemini-3.5-flash-lite');
     } else {
       setModel('gpt-4o-mini');
     }
@@ -208,9 +210,9 @@ export default function SettingsModal({ isOpen, onClose, onKeySaved }) {
             >
               {provider === 'gemini' ? (
                 <>
-                  <option value="gemini-1.5-flash">gemini-1.5-flash (Fastest &amp; High Rate Limits)</option>
-                  <option value="gemini-2.0-flash">gemini-2.0-flash (Latest Generation)</option>
-                  <option value="gemini-1.5-pro">gemini-1.5-pro (Most Capable)</option>
+                  <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Active &amp; Recommended)</option>
+                  <option value="gemini-3.5-flash">gemini-3.5-flash</option>
+                  <option value="gemini-3.8-flash">gemini-3.8-flash (Latest Generation)</option>
                 </>
               ) : (
                 <>

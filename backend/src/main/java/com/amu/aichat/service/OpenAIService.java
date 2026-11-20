@@ -68,8 +68,8 @@ public class OpenAIService {
     private String streamGeminiCompletion(List<ChatMessage> history, String currentPrompt, Tone tone, Consumer<String> chunkConsumer) {
         try {
             String model = openAIProperties.getModel();
-            if (model == null || model.startsWith("gpt-")) {
-                model = "gemini-1.5-flash";
+            if (model == null || model.startsWith("gpt-") || model.contains("1.5") || model.contains("2.0") || model.contains("2.5")) {
+                model = "gemini-3.5-flash-lite";
             }
 
             // Gemini streaming URL: https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse&key={API_KEY}

@@ -49,7 +49,7 @@ Three distinct tone personalities selectable directly from the chat input:
 | **Frontend** | React 19, Vite, Tailwind CSS 4, Lucide React, React Markdown, Remark GFM |
 | **Backend** | Java 17, Spring Boot 3.3.5, Spring MVC (SseEmitter), Spring Data JPA, Hibernate, Bean Validation |
 | **Database** | PostgreSQL |
-| **AI Provider** | OpenAI Chat Completions API (`gpt-4o-mini` with `stream: true`) |
+| **AI Providers** | **Google Gemini API** (`gemini-3.5-flash-lite`, `gemini-3.8-flash`) & **OpenAI API** (`gpt-4o-mini`, `gpt-4o`) with real-time SSE streaming |
 | **Communication** | REST APIs + Server-Sent Events (SSE) streaming |
 
 ---

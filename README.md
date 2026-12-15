@@ -1,6 +1,6 @@
 # AI Chat Assistant
 
-A production-quality, modern, full-stack AI conversational assistant built for the **Quantiphi Vibe Coding Assessment – AMU**.
+A production-quality, modern, full-stack AI conversational assistant.
 
 Features real-time Server-Sent Events (SSE) streaming from OpenAI, multi-tone conversational personality adaptation, PostgreSQL persistence with Spring Data JPA, comprehensive conversation history management, markdown rendering with code snippet copying, and response regeneration.
 
@@ -57,7 +57,7 @@ Three distinct tone personalities selectable directly from the chat input:
 ## 📁 Project Architecture & Directory Structure
 
 ```text
-vibe_Coding_Project/
+chatbot/
 ├── .env.example                     # Example environment variables template
 ├── .gitignore                       # Git ignore rules for build artifacts & credentials
 ├── README.md                        # Documentation and setup instructions
